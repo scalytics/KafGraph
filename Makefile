@@ -90,6 +90,10 @@ test-unit: ## Run unit tests only (exclude e2e and integration)
 test-e2e: ## Run E2E tests (in-process, uses temp BadgerDB)
 	CGO_ENABLED=1 $(GO) test $(GOFLAGS) -tags=e2e -v ./test/e2e/...
 
+.PHONY: test-smoke
+test-smoke: ## Run the distribution smoke plan (test/smoke, COMP-kafgraph-01..14)
+	cd test/smoke && $(GO) vet ./... && $(GO) test -count=1 -v ./...
+
 .PHONY: test-integration
 test-integration: ## Run integration tests (requires docker-compose)
 	CGO_ENABLED=1 $(GO) test $(GOFLAGS) -tags=integration -v -timeout 300s ./test/integration/...

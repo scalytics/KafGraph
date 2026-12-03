@@ -18,6 +18,9 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: "1.26.11"
+          cache-dependency-path: |
+            go.sum
+            test/smoke/go.sum
 
       - name: Check formatting
         run: make fmt-check
@@ -36,6 +39,9 @@ jobs:
 
       - name: Check coverage
         run: make cover-check
+
+      - name: Run smoke contract (distribution plan COMP-kafgraph-01..14)
+        run: make test-smoke
 
       - name: Check license headers
         run: bash hack/license-header.sh
