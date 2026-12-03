@@ -22,7 +22,7 @@ chart, compose files, multi-arch image).
 
 | ID | Item | Status | Depends on | Done when |
 |----|------|--------|------------|-----------|
-| KG-00 | Roadmap and factory config (`SPEC/ROADMAP.md`, `.swfactory.yaml`) | in progress | – | merged to `main` |
+| KG-00 | Roadmap and factory config (`SPEC/ROADMAP.md`, `.swfactory.yaml`) | done (#46) | – | merged to `main` |
 | KG-01 | Smoke contract as E2E suite: all 14 cases of the distribution smoke plan; cases not supported yet are skipped with their roadmap ID | open | KG-00 | suite runs in CI; every skip names a KG entry |
 | KG-02 | Dockerfile builds for the target platform (`TARGETOS`/`TARGETARCH` instead of `GOARCH=amd64`) | open | KG-00 | `docker buildx build --platform linux/amd64,linux/arm64` yields a binary of the matching architecture in both images |
 | KG-03 | CI covers every artefact: `helm lint deploy/helm/kafgraph`, `docker compose config` for the compose files in `deploy/`, image build for amd64 and arm64 without push | open | KG-02 | CI green on `main` with these steps |
