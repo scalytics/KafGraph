@@ -20,11 +20,13 @@ import (
 	"context"
 	"encoding/binary"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"log"
 	"net"
 
 	"github.com/scalytics/kafgraph/internal/cluster"
+	"github.com/scalytics/kafgraph/internal/query"
 )
 
 const (
@@ -77,11 +79,11 @@ func Handshake(conn io.ReadWriter) (uint32, error) {
 		}
 	}
 
-	// Negotiate: accept the first version we support
+	// Negotiate: accept the first proposal that includes 4.4.
 	negotiated := uint32(0)
 	for _, v := range versions {
-		if v == BoltVersion4_4 {
-			negotiated = v
+		if offers44(v) {
+			negotiated = BoltVersion4_4
 			break
 		}
 	}
@@ -92,6 +94,14 @@ func Handshake(conn io.ReadWriter) (uint32, error) {
 	}
 
 	return negotiated, nil
+}
+
+// offers44 reports whether a handshake proposal includes Bolt 4.4. A proposal
+// is [0, range, minor, major] and stands for major.minor down to
+// major.(minor-range); drivers offer 4.4 as a range, e.g. 4.4..4.2.
+func offers44(v uint32) bool {
+	major, minor, rng := v&0xFF, (v>>8)&0xFF, (v>>16)&0xFF
+	return major == 4 && minor >= 4 && minor <= 4+rng
 }
 
 // Serve accepts connections in a loop until the context is canceled.
@@ -176,16 +186,19 @@ func (s *BoltServer) messageLoop(conn net.Conn) {
 				for _, row := range rs.Rows {
 					record := make([]any, len(rs.Columns))
 					for i, col := range rs.Columns {
-						record[i] = row[col]
+						record[i] = boltValue(row[col])
 					}
 					if err := SendMessage(conn, MsgRECORD, record); err != nil {
 						return
 					}
 				}
-				if err := SendMessage(conn, MsgSUCCESS, map[string]any{}); err != nil {
+				if err := SendMessage(conn, MsgSUCCESS, pullSummary(rs.Stats)); err != nil {
 					return
 				}
 			}
+
+		case MsgGOODBYE:
+			return
 
 		case MsgRESET:
 			if err := SendMessage(conn, MsgSUCCESS, map[string]any{}); err != nil {
@@ -196,6 +209,116 @@ func (s *BoltServer) messageLoop(conn net.Conn) {
 			sendFailure(conn, fmt.Sprintf("unknown message type: 0x%02X", msg.Type))
 		}
 	}
+}
+
+// pullSummary is the metadata of the SUCCESS after PULL: the query type, and
+// the update counters if the statement changed the graph.
+func pullSummary(stats query.Stats) map[string]any {
+	if len(stats) == 0 {
+		return map[string]any{"type": "r"}
+	}
+	counters := make(map[string]any, len(stats))
+	for k, n := range stats {
+		counters[k] = n
+	}
+	return map[string]any{"type": "w", "stats": counters}
+}
+
+// boltValue converts a result value for the wire. The executor represents
+// nodes and edges as maps (see query.nodeToMap and query.edgeToMap); Bolt
+// drivers expect Node and Relationship structures. Lists and other maps are
+// converted element by element.
+func boltValue(v any) any {
+	switch val := v.(type) {
+	case []any:
+		out := make([]any, len(val))
+		for i, e := range val {
+			out[i] = boltValue(e)
+		}
+		return out
+	case map[string]any:
+		if s, ok := nodeStruct(val); ok {
+			return s
+		}
+		if s, ok := relationshipStruct(val); ok {
+			return s
+		}
+		out := make(map[string]any, len(val))
+		for k, e := range val {
+			out[k] = boltValue(e)
+		}
+		return out
+	default:
+		return v
+	}
+}
+
+// nodeStruct converts a node map {id, label, properties, createdAt} into a
+// Bolt Node structure.
+func nodeStruct(m map[string]any) (*BoltMessage, bool) {
+	if len(m) != 4 {
+		return nil, false
+	}
+	id, ok1 := m["id"].(string)
+	label, ok2 := m["label"].(string)
+	props, ok3 := propsOf(m["properties"])
+	_, ok4 := m["createdAt"].(string)
+	if !ok1 || !ok2 || !ok3 || !ok4 {
+		return nil, false
+	}
+	labels := []any{}
+	if label != "" {
+		labels = append(labels, label)
+	}
+	return &BoltMessage{Type: sigNode, Fields: []any{boltID(id), labels, boltProps(props)}}, true
+}
+
+// relationshipStruct converts an edge map {id, label, fromId, toId,
+// properties, createdAt} into a Bolt Relationship structure.
+func relationshipStruct(m map[string]any) (*BoltMessage, bool) {
+	if len(m) != 6 {
+		return nil, false
+	}
+	id, ok1 := m["id"].(string)
+	label, ok2 := m["label"].(string)
+	from, ok3 := m["fromId"].(string)
+	to, ok4 := m["toId"].(string)
+	props, ok5 := propsOf(m["properties"])
+	_, ok6 := m["createdAt"].(string)
+	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6 {
+		return nil, false
+	}
+	return &BoltMessage{
+		Type:   sigRelationship,
+		Fields: []any{boltID(id), boltID(from), boltID(to), label, boltProps(props)},
+	}, true
+}
+
+// propsOf reads the properties of a node or edge map. Empty properties can be
+// a nil map, or untyped nil after the cluster RPC (JSON).
+func propsOf(v any) (map[string]any, bool) {
+	if v == nil {
+		return nil, true
+	}
+	p, ok := v.(map[string]any)
+	return p, ok
+}
+
+// boltProps returns properties for the wire; a nil map becomes an empty one.
+func boltProps(p map[string]any) map[string]any {
+	if p == nil {
+		return map[string]any{}
+	}
+	return p
+}
+
+// boltID maps a KafGraph ID (a string) to the integer ID Bolt 4.4 requires:
+// the FNV-1a hash, non-negative. The same KafGraph ID always gives the same
+// integer, so a relationship's start and end match its nodes.
+func boltID(id string) int64 {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(id))
+	return int64(h.Sum64() & 0x7FFFFFFFFFFFFFFF) //nolint:gosec // masked to 63 bits
 }
 
 func sendFailure(conn net.Conn, message string) {

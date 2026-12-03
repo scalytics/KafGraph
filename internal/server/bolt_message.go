@@ -26,12 +26,19 @@ import (
 // Bolt v4 message type markers.
 const (
 	MsgHELLO   byte = 0x01
+	MsgGOODBYE byte = 0x02
 	MsgRUN     byte = 0x10
 	MsgPULL    byte = 0x3F
 	MsgSUCCESS byte = 0x70
 	MsgRECORD  byte = 0x71
 	MsgFAILURE byte = 0x7F
 	MsgRESET   byte = 0x0F
+)
+
+// PackStream structure signatures of graph values (Bolt 4.4).
+const (
+	sigNode         byte = 0x4E // Node: id, labels, properties
+	sigRelationship byte = 0x52 // Relationship: id, startNodeId, endNodeId, type, properties
 )
 
 // PackStream marker bytes.
@@ -86,8 +93,26 @@ func PackStreamEncode(buf *bytes.Buffer, v any) error {
 		return packList(buf, val)
 	case map[string]any:
 		return packMap(buf, val)
+	case *BoltMessage:
+		return packStruct(buf, val)
 	default:
 		return fmt.Errorf("packstream: unsupported type %T", v)
+	}
+	return nil
+}
+
+// packStruct encodes a structure value (a node or relationship) as a tiny
+// struct, the same form messages use.
+func packStruct(buf *bytes.Buffer, s *BoltMessage) error {
+	if len(s.Fields) > 15 {
+		return fmt.Errorf("packstream: too many struct fields: %d (max 15)", len(s.Fields))
+	}
+	buf.WriteByte(0xB0 | byte(len(s.Fields))) //nolint:gosec // len(s.Fields) <= 15
+	buf.WriteByte(s.Type)
+	for _, f := range s.Fields {
+		if err := PackStreamEncode(buf, f); err != nil {
+			return err
+		}
 	}
 	return nil
 }

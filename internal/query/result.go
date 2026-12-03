@@ -19,6 +19,42 @@ package query
 type ResultSet struct {
 	Columns []string
 	Rows    []Row
+	// Stats counts what the statement changed in the graph. It is nil when
+	// nothing changed. The Bolt server sends it as the "stats" of the PULL
+	// summary.
+	Stats Stats
+}
+
+// Update counter keys, named as in the Bolt PULL summary.
+const (
+	StatNodesCreated         = "nodes-created"
+	StatNodesDeleted         = "nodes-deleted"
+	StatRelationshipsCreated = "relationships-created"
+	StatRelationshipsDeleted = "relationships-deleted"
+	StatPropertiesSet        = "properties-set"
+	StatLabelsAdded          = "labels-added"
+)
+
+// Stats counts graph updates by key (StatNodesCreated, ...).
+type Stats map[string]int64
+
+// Add increases the counter key by n. It ignores n <= 0, so a statement that
+// changed nothing keeps nil Stats.
+func (s *Stats) Add(key string, n int64) {
+	if n <= 0 {
+		return
+	}
+	if *s == nil {
+		*s = Stats{}
+	}
+	(*s)[key] += n
+}
+
+// Merge adds all counters of o to s.
+func (s *Stats) Merge(o Stats) {
+	for k, n := range o {
+		s.Add(k, n)
+	}
 }
 
 // Row is a single result row keyed by column name.

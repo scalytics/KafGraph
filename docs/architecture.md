@@ -98,7 +98,7 @@ Accessible via `CALL kafgraph.fullTextSearch(label, property, query) YIELD node,
 Accessible via `CALL kafgraph.vectorSearch(label, property, vector, k) YIELD node, score`.
 
 **Bolt v4 Protocol**: Full message loop with PackStream encoding, chunked transport,
-and HELLO/RUN/PULL/RECORD/SUCCESS/FAILURE/RESET message types.
+and HELLO/GOODBYE/RUN/PULL/RECORD/SUCCESS/FAILURE/RESET message types.
 
 **HTTP Query Endpoint**: `POST /api/v1/query` accepts `{"cypher": "...", "params": {}}`.
 

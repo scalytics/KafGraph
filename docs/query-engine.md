@@ -103,19 +103,45 @@ Response:
 ## Bolt v4 Protocol
 
 KafGraph implements the Neo4j Bolt v4.4 protocol on port 7687 (configurable).
-Any Neo4j-compatible driver can connect and execute queries.
+The official Neo4j drivers connect with it (checked with `neo4j-go-driver/v5`
+in the smoke suite, `make test-smoke`) and run auto-commit queries
+(`session.Run`). Explicit transactions (BEGIN/COMMIT) and routing are not
+supported yet.
+
+The handshake accepts any proposal whose version range includes 4.4, e.g. the
+range 4.4..4.2 that current drivers offer.
 
 ### Message Types
 
 | Type | Code | Description |
 |------|------|-------------|
 | HELLO | 0x01 | Client authentication |
+| GOODBYE | 0x02 | Client closes the connection (no reply) |
 | RUN | 0x10 | Submit query + parameters |
 | PULL | 0x3F | Request result records |
 | RECORD | 0x71 | Single result row |
 | SUCCESS | 0x70 | Operation completed |
 | FAILURE | 0x7F | Operation failed |
 | RESET | 0x0F | Reset connection state |
+
+The SUCCESS after PULL carries `type`: `w` if the statement changed the
+graph, otherwise `r`. A statement that changed the graph also carries `stats`
+with the counters `nodes-created`, `nodes-deleted`, `relationships-created`,
+`relationships-deleted` (edges removed with a deleted node), `properties-set`
+and `labels-added`. Drivers show them in the result summary.
+
+### Graph Values
+
+Nodes and relationships are sent as Bolt structures, not as maps:
+
+| Value | Signature | Fields |
+|-------|-----------|--------|
+| Node | 0x4E | id, labels, properties |
+| Relationship | 0x52 | id, start node id, end node id, type, properties |
+
+Bolt 4.4 requires integer ids, while KafGraph ids are strings. The integer id
+is a 63-bit hash of the KafGraph id; the same node always gets the same id.
+The KafGraph id itself is not visible over Bolt; the HTTP API returns it.
 
 ### PackStream Encoding
 
@@ -124,7 +150,7 @@ The Bolt protocol uses PackStream binary encoding for all data:
 - Strings (tiny, 8, 16-bit length)
 - Lists and Maps (tiny, 8-bit length)
 - Booleans, Null
-- Struct markers for message framing
+- Struct markers for message framing and for nodes and relationships
 
 ## Secondary Indexes
 

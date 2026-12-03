@@ -195,3 +195,20 @@ func TestRPC_ServerClose(t *testing.T) {
 	})
 	require.Error(t, err)
 }
+
+func TestRPC_StatsRoundTrip(t *testing.T) {
+	exec := &mockExecutor{
+		result: &query.ResultSet{
+			Columns: []string{"n"},
+			Rows:    []query.Row{{"n": "x"}},
+			Stats:   query.Stats{query.StatNodesCreated: 1, query.StatPropertiesSet: 2},
+		},
+	}
+	srv := startRPCServer(t, exec)
+
+	client := &RPCClient{Timeout: 2 * time.Second}
+	resp, err := client.Query(context.Background(), srv.Addr(), RPCRequest{Cypher: "CREATE (n:Agent)"})
+	require.NoError(t, err)
+	rs := rpcResponseToResultSet(resp)
+	assert.Equal(t, query.Stats{query.StatNodesCreated: 1, query.StatPropertiesSet: 2}, rs.Stats)
+}

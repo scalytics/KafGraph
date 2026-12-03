@@ -47,21 +47,16 @@ import (
 
 // pending maps a case number of PLAN.md to the entries in SPEC/ROADMAP.md
 // that make the case pass. An entry removes itself here once it is done; the
-// case runs when its list is empty. Cases that query over Bolt also wait on
-// KG-15, because the official driver cannot connect before it.
+// case runs when its list is empty.
 var pending = map[int][]string{
 	1:  {"KG-06"},
 	2:  {"KG-06"},
-	3:  {"KG-15"},
-	4:  {"KG-07", "KG-15"},
-	5:  {"KG-15"},
-	6:  {"KG-15"},
+	4:  {"KG-07"},
 	7:  {"KG-11"},
 	8:  {"KG-10"},
 	9:  {"KG-10"},
 	10: {"KG-10"},
-	11: {"KG-15"},
-	12: {"KG-09", "KG-15"},
+	12: {"KG-09"},
 	13: {"KG-08"},
 }
 

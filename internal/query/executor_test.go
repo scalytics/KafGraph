@@ -475,3 +475,108 @@ func TestExecuteSetMultipleProps(t *testing.T) {
 	assert.Equal(t, "leader", nodes[0].Properties["role"])
 	assert.Equal(t, "senior", nodes[0].Properties["level"])
 }
+
+// --- Update counters (Bolt summary "stats") ---
+
+func TestExecuteStatsCreateNode(t *testing.T) {
+	exec, _ := newTestExecutor(t)
+
+	rs, err := exec.Execute("CREATE (n:Agent {name: 'alice', role: 'lead'})", nil)
+	require.NoError(t, err)
+	assert.Equal(t, Stats{StatNodesCreated: 1, StatLabelsAdded: 1, StatPropertiesSet: 2}, rs.Stats)
+}
+
+func TestExecuteStatsCreateEdge(t *testing.T) {
+	exec, g := newTestExecutor(t)
+	g.UpsertNode("alice", "Agent", graph.Properties{"name": "alice"})
+	g.UpsertNode("bob", "Agent", graph.Properties{"name": "bob"})
+
+	rs, err := exec.Execute("CREATE (alice)-[:KNOWS]->(bob)", nil)
+	require.NoError(t, err)
+	assert.Equal(t, Stats{StatRelationshipsCreated: 1}, rs.Stats)
+}
+
+func TestExecuteStatsMerge(t *testing.T) {
+	exec, _ := newTestExecutor(t)
+
+	rs, err := exec.Execute("MERGE (n:Agent {name: 'alice'})", nil)
+	require.NoError(t, err)
+	assert.Equal(t, Stats{StatNodesCreated: 1, StatLabelsAdded: 1, StatPropertiesSet: 1}, rs.Stats)
+
+	rs, err = exec.Execute("MERGE (n:Agent {name: 'alice'})", nil)
+	require.NoError(t, err)
+	assert.Nil(t, rs.Stats, "MERGE on an existing node changes nothing")
+}
+
+func TestExecuteStatsSet(t *testing.T) {
+	exec, g := newTestExecutor(t)
+	g.CreateNode("Agent", graph.Properties{"name": "alice"})
+	g.CreateNode("Agent", graph.Properties{"name": "bob"})
+
+	rs, err := exec.Execute("MATCH (n:Agent) SET n.role = 'leader'", nil)
+	require.NoError(t, err)
+	assert.Equal(t, Stats{StatPropertiesSet: 2}, rs.Stats)
+}
+
+func TestExecuteStatsDelete(t *testing.T) {
+	exec, g := newTestExecutor(t)
+	g.CreateNode("Agent", graph.Properties{"name": "alice"})
+	g.CreateNode("Agent", graph.Properties{"name": "bob"})
+
+	rs, err := exec.Execute("MATCH (n:Agent) DELETE n", nil)
+	require.NoError(t, err)
+	assert.Equal(t, Stats{StatNodesDeleted: 2}, rs.Stats)
+}
+
+func TestExecuteStatsSurviveReturn(t *testing.T) {
+	exec, g := newTestExecutor(t)
+	g.CreateNode("Agent", graph.Properties{"name": "alice"})
+
+	rs, err := exec.Execute("MATCH (n:Agent) WHERE n.name = 'alice' SET n.role = 'lead' RETURN n.role", nil)
+	require.NoError(t, err)
+	require.Len(t, rs.Rows, 1)
+	assert.Equal(t, Stats{StatPropertiesSet: 1}, rs.Stats)
+}
+
+func TestExecuteStatsReadOnly(t *testing.T) {
+	exec, g := newTestExecutor(t)
+	g.CreateNode("Agent", graph.Properties{"name": "alice"})
+
+	rs, err := exec.Execute("MATCH (n:Agent) RETURN n", nil)
+	require.NoError(t, err)
+	assert.Nil(t, rs.Stats)
+}
+
+func TestExecuteStatsDeleteCountsEachNodeOnce(t *testing.T) {
+	exec, g := newTestExecutor(t)
+	g.UpsertNode("x", "P", graph.Properties{"name": "x"})
+	g.UpsertNode("y1", "P", graph.Properties{"name": "y1"})
+	g.UpsertNode("y2", "P", graph.Properties{"name": "y2"})
+	g.CreateEdge("K", "x", "y1", nil)
+	g.CreateEdge("K", "x", "y2", nil)
+
+	// Two rows carry x; it is deleted once, together with its two edges.
+	rs, err := exec.Execute("MATCH (x:P)-[:K]->(y:P) DELETE x", nil)
+	require.NoError(t, err)
+	assert.Equal(t, Stats{StatNodesDeleted: 1, StatRelationshipsDeleted: 2}, rs.Stats)
+}
+
+func TestExecuteStatsDeleteEdgeVariableCountsNothing(t *testing.T) {
+	exec, g := newTestExecutor(t)
+	g.UpsertNode("a", "Q", nil)
+	g.UpsertNode("b", "Q", nil)
+	g.CreateEdge("L", "a", "b", nil)
+
+	// DELETE of a relationship variable deletes nothing today.
+	rs, err := exec.Execute("MATCH (a:Q)-[r:L]->(b:Q) DELETE r", nil)
+	require.NoError(t, err)
+	assert.Nil(t, rs.Stats)
+}
+
+func TestExecuteStatsCreateSkipsNullProperties(t *testing.T) {
+	exec, _ := newTestExecutor(t)
+
+	rs, err := exec.Execute("CREATE (n:S {a: $missing, b: 'x'})", nil)
+	require.NoError(t, err)
+	assert.Equal(t, Stats{StatNodesCreated: 1, StatLabelsAdded: 1, StatPropertiesSet: 1}, rs.Stats)
+}

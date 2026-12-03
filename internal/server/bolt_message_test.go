@@ -310,3 +310,12 @@ func TestPackStreamStructWithMultipleFields(t *testing.T) {
 	require.Len(t, msg.Fields, 2)
 	assert.Equal(t, "MATCH (n) RETURN n", msg.Fields[0])
 }
+
+func TestPackStreamStructRoundTrip(t *testing.T) {
+	in := &BoltMessage{Type: sigNode, Fields: []any{int64(42), []any{"Agent"}, map[string]any{"name": "alice"}}}
+	var buf bytes.Buffer
+	require.NoError(t, PackStreamEncode(&buf, in))
+	out, err := PackStreamDecode(bytes.NewReader(buf.Bytes()))
+	require.NoError(t, err)
+	assert.Equal(t, in, out)
+}

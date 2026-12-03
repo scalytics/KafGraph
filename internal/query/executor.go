@@ -225,7 +225,7 @@ func (e *Executor) execFilter(p *Filter, params map[string]any) (*ResultSet, err
 		return nil, err
 	}
 
-	rs := &ResultSet{Columns: source.Columns}
+	rs := &ResultSet{Columns: source.Columns, Stats: source.Stats}
 	for _, row := range source.Rows {
 		if evalBool(p.Expr, row, params) {
 			rs.Rows = append(rs.Rows, row)
@@ -250,11 +250,12 @@ func (e *Executor) execProject(p *Project, params map[string]any) (*ResultSet, e
 			return &ResultSet{
 				Columns: []string{col},
 				Rows:    []Row{{col: int64(len(source.Rows))}},
+				Stats:   source.Stats,
 			}, nil
 		}
 	}
 
-	rs := &ResultSet{}
+	rs := &ResultSet{Stats: source.Stats}
 	for _, item := range p.Items {
 		name := exprName(item)
 		rs.Columns = append(rs.Columns, name)
@@ -332,7 +333,24 @@ func (e *Executor) execCreateNode(p *CreateNodePlan, params map[string]any) (*Re
 	return &ResultSet{
 		Columns: []string{col},
 		Rows:    []Row{{col: nodeToMap(node)}},
+		Stats:   createdNodeStats(node),
 	}, nil
+}
+
+// createdNodeStats counts one created node with its label and its non-null
+// properties.
+func createdNodeStats(n *graph.Node) Stats {
+	var s Stats
+	s.Add(StatNodesCreated, 1)
+	if n.Label != "" {
+		s.Add(StatLabelsAdded, 1)
+	}
+	for _, v := range n.Properties {
+		if v != nil {
+			s.Add(StatPropertiesSet, 1)
+		}
+	}
+	return s
 }
 
 func (e *Executor) execCreateEdge(p *CreateEdgePlan, _ map[string]any) (*ResultSet, error) {
@@ -345,6 +363,7 @@ func (e *Executor) execCreateEdge(p *CreateEdgePlan, _ map[string]any) (*ResultS
 	return &ResultSet{
 		Columns: []string{"edge"},
 		Rows:    []Row{{"edge": edgeToMap(edge)}},
+		Stats:   Stats{StatRelationshipsCreated: 1},
 	}, nil
 }
 
@@ -384,6 +403,7 @@ func (e *Executor) execMergeNode(p *MergeNodePlan, params map[string]any) (*Resu
 	return &ResultSet{
 		Columns: []string{col},
 		Rows:    []Row{{col: nodeToMap(node)}},
+		Stats:   createdNodeStats(node),
 	}, nil
 }
 
@@ -409,6 +429,7 @@ func (e *Executor) execSetProperty(p *SetPropertyPlan, params map[string]any) (*
 			if err := e.graph.StorageBackend().PutNode(node); err != nil {
 				return nil, err
 			}
+			source.Stats.Add(StatPropertiesSet, 1)
 		}
 	}
 	return source, nil
@@ -420,6 +441,10 @@ func (e *Executor) execDelete(p *DeletePlan, params map[string]any) (*ResultSet,
 		return nil, err
 	}
 
+	// Count each node once, and only if it existed: several rows can carry
+	// the same node, and a relationship variable names no node.
+	var stats Stats
+	seen := map[graph.NodeID]bool{}
 	for _, row := range source.Rows {
 		for _, varName := range p.Variables {
 			nodeMap, ok := row[varName].(map[string]any)
@@ -427,12 +452,23 @@ func (e *Executor) execDelete(p *DeletePlan, params map[string]any) (*ResultSet,
 				continue
 			}
 			nodeID := graph.NodeID(fmt.Sprint(nodeMap["id"]))
+			_, getErr := e.graph.GetNode(nodeID)
+			exists := getErr == nil && !seen[nodeID]
+			var edges []*graph.Edge
+			if exists {
+				edges, _ = e.graph.Neighbors(nodeID)
+			}
 			if err := e.graph.DeleteNode(nodeID); err != nil {
 				return nil, err
 			}
+			if exists {
+				seen[nodeID] = true
+				stats.Add(StatNodesDeleted, 1)
+				stats.Add(StatRelationshipsDeleted, int64(len(edges)))
+			}
 		}
 	}
-	return &ResultSet{Columns: []string{}, Rows: nil}, nil
+	return &ResultSet{Columns: []string{}, Rows: nil, Stats: stats}, nil
 }
 
 func (e *Executor) execProcedure(p *ProcedureCallPlan, params map[string]any) (*ResultSet, error) {
