@@ -4,7 +4,10 @@
 # Multi-stage build for KafGraph
 
 # ─── Builder ─────────────────────────────────────────────────────────────────
-FROM golang:1.26.11-alpine AS builder
+# Runs on the build platform and cross-compiles for the target platform, so
+# `docker buildx build --platform linux/amd64,linux/arm64` puts a binary of
+# the matching architecture into each image.
+FROM --platform=$BUILDPLATFORM golang:1.26.11-alpine AS builder
 
 RUN apk add --no-cache git ca-certificates
 
@@ -18,8 +21,11 @@ COPY . .
 ARG VERSION=dev
 ARG GIT_COMMIT=unknown
 ARG BUILD_DATE=unknown
+# Set by BuildKit from --platform (default: the platform of the builder).
+ARG TARGETOS
+ARG TARGETARCH
 
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build \
     -ldflags "-s -w \
         -X github.com/scalytics/kafgraph/internal/config.Version=${VERSION} \
         -X github.com/scalytics/kafgraph/internal/config.GitCommit=${GIT_COMMIT} \
