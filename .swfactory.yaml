@@ -1,0 +1,8 @@
+# Agentic Software Factory: level of this repository and where its roadmap lives.
+# Read line by line by the factory hooks (flat keys only).
+level: component
+name: kafgraph
+roadmap: SPEC/ROADMAP.md
+roadmap_id: KG
+wip_limit: 2
+default_branch: main

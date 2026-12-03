@@ -2,6 +2,8 @@
 
 *Living document — updated after each milestone.*
 
+Planned work from release v1.1.0 on lives in [ROADMAP.md](ROADMAP.md).
+
 ## Phases
 
 | Phase | Name | Status | Description |
@@ -15,7 +17,7 @@
 | 6 | Feedback | **Complete** | Human feedback loop, impact tracking, feedback-request events |
 | 7 | Distribution | **Complete** | Multi-node cluster, gossip, cross-partition queries, partition strategies |
 | 8 | Management UI | **Complete** | Embedded management UI, Management API, graph browser, reflection dashboard |
-| 9 | Hardening | Planned | TLS, encryption at rest, OpenTelemetry, Helm chart, load tests |
+| 9 | Hardening | Moved to [ROADMAP.md](ROADMAP.md) | TLS (KG-12), encryption at rest (KG-20), OpenTelemetry (KG-21), load tests (KG-22); the Helm chart exists in `deploy/helm/kafgraph` |
 
 ## Phase 0 — Foundation (Complete)
 
