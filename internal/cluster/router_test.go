@@ -236,3 +236,14 @@ func TestMergeResults_AllEmpty(t *testing.T) {
 	assert.Equal(t, []string{"n"}, rs.Columns)
 	assert.Empty(t, rs.Rows)
 }
+
+func TestMergeResults_SumsStats(t *testing.T) {
+	results := []shardResult{
+		{rs: &query.ResultSet{Columns: []string{"n"}, Stats: query.Stats{query.StatNodesDeleted: 2}}},
+		{rs: &query.ResultSet{Columns: []string{"n"}}},
+		{rs: &query.ResultSet{Columns: []string{"n"}, Stats: query.Stats{query.StatNodesDeleted: 1, query.StatPropertiesSet: 1}}},
+	}
+	rs, err := mergeResults(results)
+	require.NoError(t, err)
+	assert.Equal(t, query.Stats{query.StatNodesDeleted: 3, query.StatPropertiesSet: 1}, rs.Stats)
+}

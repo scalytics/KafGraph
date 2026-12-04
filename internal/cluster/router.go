@@ -126,6 +126,7 @@ func mergeResults(results []shardResult) (*query.ResultSet, error) {
 	}
 	for _, rs := range validResults {
 		merged.Rows = append(merged.Rows, rs.Rows...)
+		merged.Stats.Merge(rs.Stats)
 	}
 
 	return merged, nil
@@ -140,5 +141,6 @@ func rpcResponseToResultSet(resp *RPCResponse) *query.ResultSet {
 	return &query.ResultSet{
 		Columns: resp.Columns,
 		Rows:    rows,
+		Stats:   resp.Stats,
 	}
 }

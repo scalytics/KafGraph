@@ -24,6 +24,8 @@ import (
 	"net"
 	"sync"
 	"time"
+
+	"github.com/scalytics/kafgraph/internal/query"
 )
 
 // RPCRequest is the wire format for internal queries.
@@ -36,6 +38,7 @@ type RPCRequest struct {
 type RPCResponse struct {
 	Columns []string         `json:"columns"`
 	Rows    []map[string]any `json:"rows"`
+	Stats   query.Stats      `json:"stats,omitempty"`
 	Error   string           `json:"error,omitempty"`
 }
 
@@ -114,6 +117,7 @@ func (s *RPCServer) executeRequest(req *RPCRequest) *RPCResponse {
 	return &RPCResponse{
 		Columns: rs.Columns,
 		Rows:    rows,
+		Stats:   rs.Stats,
 	}
 }
 
