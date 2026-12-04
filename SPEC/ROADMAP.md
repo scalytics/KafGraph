@@ -42,7 +42,7 @@ keep list). The plan is copied unchanged to
 | KG-12 | TLS for HTTP and Bolt, configurable, off by default; Helm values for it | open | KG-03 | E2E test over TLS passes; `helm lint` green with TLS values |
 | KG-13 | `CHANGELOG.md`, docs in sync, tag `v1.1.0` and GitHub Release. A human sets the tag: it publishes to ghcr.io | open | KG-01, KG-04, KG-05, KG-06, KG-07, KG-08, KG-09, KG-10, KG-11, KG-12, KG-15 | release exists; all 14 smoke cases pass without skips |
 | KG-14 | Handover to the distribution (work happens in the distribution repo): subtree-sync to `v1.1.0`, PROVENANCE, DEVIATIONS, CI workflow name in `components.yaml`, distribution smoke test implements the plan, consumers checked | open | KG-13 | distribution release candidate with KafGraph `v1.1.0`, smoke passed |
-| KG-15 | Bolt works with the official Neo4j driver (`neo4j-go-driver/v5`): the handshake accepts a version range that contains 4.4, the PULL summary carries `stats` counters, nodes are returned as Bolt node structures (COMP-kafgraph-03, -05, -06, -11) | open | KG-01 | cases 03, 05, 06 and 11 pass |
+| KG-15 | Bolt works with the official Neo4j driver (`neo4j-go-driver/v5`): the handshake accepts a version range that contains 4.4, the PULL summary carries `stats` counters, nodes are returned as Bolt node structures (COMP-kafgraph-03, -05, -06, -11) | done (#51) | KG-01 | cases 03, 05, 06 and 11 pass |
 
 ## Later
 
